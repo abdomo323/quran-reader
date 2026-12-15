@@ -381,7 +381,7 @@ function zoom(d=0){S.z=Math.max(.8,Math.min(1.6,(S.z||1)+d/20));save();$('#bk').
   addEventListener('resize',()=>fill($('#pg'),cur));
   window.qGet=()=>S;
   window.qApply=c=>{if(!c||(c.ts||0)<=(S.ts||0))return;const lr=cnt(),i=typeof c.read=='string'?c.read.indexOf('0'):-1,cc=typeof c.read=='string'&&c.read.length?(i<0?604:i):0,keep=Math.max(lr,cc);
-    Object.assign(S,c);S.read='1'.repeat(keep).padEnd(604,'0');fix();S.nt=Array.isArray(c.nt)?c.nt:[];
+    Object.assign(S,c);S.read='1'.repeat(keep).padEnd(604,'0');fix();S.nt=Array.isArray(c.nt)?c.nt:S.nt;
     chip();nbadge();theme(S.t);$('#bk').style.height=100*(S.z||1)+'%';if(S.pg!=cur)show(S.pg);else fill($('#pg'),cur)};
   window.qOK=1;
 })();
@@ -392,15 +392,16 @@ import {getAuth,onAuthStateChanged,signInWithPopup,GoogleAuthProvider,signOut} f
 import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyC37e0PZXkZyebPhA1Rips0Dmgb8UXUf7w",authDomain:"quran-reader-3edfe.firebaseapp.com",projectId:"quran-reader-3edfe",storageBucket:"quran-reader-3edfe.firebasestorage.app",messagingSenderId:"237933353935",appId:"1:237933353935:web:94e77d4471d2c6e61c90ba"});
 const auth=getAuth(app),db=getFirestore(app),btn=document.getElementById('bC');
-let uid=null,ready=false,tmr;
+let uid=null,ready=false,tmr,last='';
 const ui=t=>btn.textContent=t,ref=()=>doc(db,'users',uid);
-async function up(){try{const S=window.qGet(),c={...S,nt:(S.nt||[]).slice(0,500)};await setDoc(ref(),{s:JSON.stringify(c),ts:S.ts||Date.now()});ui('☁️ متزامن ✓')}catch(e){console.error(e);ui('☁️ خطأ في المزامنة')}}
-window.QSync={push(){if(!uid||!ready)return;clearTimeout(tmr);ui('☁️ جاري الحفظ…');tmr=setTimeout(up,2000)}};
+const snap=()=>{const S=window.qGet();return{pg:S.pg,mark:S.mark,ts:S.ts||Date.now()}};
+async function up(){try{const d=snap();await setDoc(ref(),d);last=d.pg+'|'+d.mark;ui('☁️ متزامن ✓')}catch(e){console.error(e);ui('☁️ خطأ في المزامنة')}}
+window.QSync={push(){if(!uid||!ready)return;const S=window.qGet();if(S.pg+'|'+S.mark===last)return;clearTimeout(tmr);tmr=setTimeout(up,1500)}};
 onAuthStateChanged(auth,async u=>{
-  if(!u){uid=null;ready=false;ui('☁️ تسجيل الدخول');return}
+  if(!u){uid=null;ready=false;last='';ui('☁️ تسجيل الدخول');return}
   uid=u.uid;ui('☁️ جاري المزامنة…');
   await new Promise(r=>{const t=setInterval(()=>{if(window.qOK){clearInterval(t);r()}},100)});
-  try{const s=await getDoc(ref());if(s.exists())window.qApply(JSON.parse(s.data().s))}catch(e){console.error(e);ui('☁️ خطأ في القراءة');return}
+  try{const s=await getDoc(ref());if(s.exists()){let c=s.data();if(c.s&&c.pg==null){try{c=JSON.parse(c.s)}catch(e){c={}}}window.qApply({pg:c.pg,mark:c.mark,ts:c.ts})}}catch(e){console.error(e);ui('☁️ خطأ في القراءة');return}
   ready=true;up()});
 btn.onclick=async()=>{
   if(!uid){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){alert('تعذّر تسجيل الدخول: '+(e.code||e.message))}}
